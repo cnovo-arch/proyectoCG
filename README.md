@@ -1,6 +1,6 @@
 # Simulador interactivo de Rubik 3×3×3
 
-Proyecto en Python con Pygame y OpenGL, adaptado al framework de las sesiones S09, S10 y S12.
+Proyecto en Python con Pygame y OpenGL, adaptado al framework de las sesiones S09, S10, S11 (VBOs) y S12.
 
 ## Requisitos
 
@@ -75,9 +75,17 @@ Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termi
 ## Archivos
 
 - `main.py`: ventana, bucle principal, eventos y animación de cámara.
-- `cubo_rubik.py`: 27 cubitos, geometría, giros, cola, mezcla, comprobación de estado y resolución por historial.
+- `cubo_rubik.py`: 27 cubitos, VBOs de geometría/color/normal, giros, cola, mezcla, comprobación de estado y resolución por historial.
 - `luces.py`: dos fuentes de luz y materiales especulares estilo Phong.
 - `camara.py`, `configuracion.py`, `usuario.py`, `utilidades.py`: módulos del framework de S09 adaptados/copias de trabajo.
+
+## Renderizado optimizado con VBOs (sesión 11)
+
+- El proyecto usa **VBOs de OpenGL sin shaders GLSL**. La geometría de cada cubito se prepara una vez y se envía a la GPU como un bloque de datos intercalados: posición, normal y color.
+- Cada cubito se dibuja con `glDrawArrays` y arrays de vértices, normales y colores, en lugar de ejecutar muchos `glBegin/glEnd` para cada cara en cada fotograma.
+- Los VBOs se crean al iniciar el cubo, cuando el contexto OpenGL ya está activo. Durante la animación de un giro se reutilizan; al confirmar un movimiento, solo se actualiza el VBO de los cubitos afectados porque cambian la orientación de sus pegatinas.
+- No se utilizan los modelos `.obj`, texturas ni los archivos GLSL del ejemplo de la sesión 11: se mantiene la geometría propia del Rubik y el pipeline fijo de OpenGL que ya empleaba el proyecto.
+- La optimización reduce el trabajo de envío de geometría desde Python, pero el rendimiento final depende también del controlador y del equipo.
 
 ## Notas técnicas
 
