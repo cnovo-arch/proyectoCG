@@ -107,7 +107,7 @@ class Cubito:
             self._agregar_cuad(datos, normal, NEGRO, vertices)
         mitad = LADO_PEGATINA / 2.0
         for normal, color in self.pegatinas.items():
-            vertices = self._vertices_pegatina(normal, color, MEDIO + 0.002, mitad)
+            vertices = self._vertices_pegatina(normal, MEDIO + 0.002, mitad)
             self._agregar_cuad(datos, normal, color, vertices)
 
         self.vertex_data = np.ascontiguousarray(datos, dtype=np.float32)
@@ -117,7 +117,11 @@ class Cubito:
             # El contenido solo cambia al finalizar un giro; no se recalcula
             # ni se vuelve a enviar a la GPU en cada fotograma.
             self.vbo.set_array(self.vertex_data)
-            self.vbo.copy_data()
+            self.vbo.bind()
+            try:
+                self.vbo.copy_data()
+            finally:
+                self.vbo.unbind()
 
     def dibujar(self):
         self.vbo.bind()
