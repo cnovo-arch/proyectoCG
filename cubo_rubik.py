@@ -2,7 +2,10 @@
 """Geometría, estado discreto, animación de capas e historial del Rubik 3x3x3."""
 from collections import deque
 import random
+import ctypes
+import numpy as np
 import pygame
+from OpenGL.arrays import vbo
 from pygame.locals import K_u, K_n, K_l, K_r, K_f, K_b
 from OpenGL.GL import *
 
@@ -46,12 +49,30 @@ def rotar_vector(vector, eje, cuartos):
 
 
 class Cubito:
+    """Cubito con geometría local almacenada en un VBO de OpenGL.
+
+    El VBO contiene posiciones, normales y colores intercalados. Solo se
+    reconstruye cuando cambia la orientación de sus pegatinas tras completar
+    un giro lógico; durante los fotogramas de animación se reutiliza tal cual.
+    """
+    CARAS_CUERPO = [
+        ((0, 0, 1), [(-MEDIO,-MEDIO,MEDIO),(MEDIO,-MEDIO,MEDIO),(MEDIO,MEDIO,MEDIO),(-MEDIO,MEDIO,MEDIO)]),
+        ((0, 0, -1), [(MEDIO,-MEDIO,-MEDIO),(-MEDIO,-MEDIO,-MEDIO),(-MEDIO,MEDIO,-MEDIO),(MEDIO,MEDIO,-MEDIO)]),
+        ((1, 0, 0), [(MEDIO,-MEDIO,MEDIO),(MEDIO,-MEDIO,-MEDIO),(MEDIO,MEDIO,-MEDIO),(MEDIO,MEDIO,MEDIO)]),
+        ((-1, 0, 0), [(-MEDIO,-MEDIO,-MEDIO),(-MEDIO,-MEDIO,MEDIO),(-MEDIO,MEDIO,MEDIO),(-MEDIO,MEDIO,-MEDIO)]),
+        ((0, 1, 0), [(-MEDIO,MEDIO,MEDIO),(MEDIO,MEDIO,MEDIO),(MEDIO,MEDIO,-MEDIO),(-MEDIO,MEDIO,-MEDIO)]),
+        ((0, -1, 0), [(-MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,MEDIO),(-MEDIO,-MEDIO,MEDIO)]),
+    ]
+
     def __init__(self, x, y, z):
         self.posicion = (x, y, z)
         self.pegatinas = {}
         for normal, color in COLORES_RESUELTOS.items():
             if (normal[0] and x == normal[0]) or (normal[1] and y == normal[1]) or (normal[2] and z == normal[2]):
                 self.pegatinas[normal] = color
+        self.vertex_data = None
+        self.vbo = None
+        self._crear_o_actualizar_vbo()
 
     def girar_estado(self, eje, cuartos):
         self.posicion = rotar_vector(self.posicion, eje, cuartos)
@@ -59,55 +80,59 @@ class Cubito:
             rotar_vector(normal, eje, cuartos): color
             for normal, color in self.pegatinas.items()
         }
+        self._crear_o_actualizar_vbo()
 
     @staticmethod
-    def _cara(normal, color, medio, mitad):
-        """Dibuja una cara plana con normal y color dados."""
-        nx, ny, nz = normal
-        glColor3f(*color)
-        glNormal3f(nx, ny, nz)
-        a = mitad
-        # Las esquinas están ordenadas para que la normal apunte hacia fuera.
+    def _agregar_cuad(vertices_datos, normal, color, vertices):
+        for vertice in vertices:
+            vertices_datos.append((*vertice, *normal, *color))
+
+    @staticmethod
+    def _vertices_pegatina(normal, medio, a):
         if normal == (0, 0, 1):
-            vertices = [(-a,-a,medio),(a,-a,medio),(a,a,medio),(-a,a,medio)]
-        elif normal == (0, 0, -1):
-            vertices = [(a,-a,-medio),(-a,-a,-medio),(-a,a,-medio),(a,a,-medio)]
-        elif normal == (1, 0, 0):
-            vertices = [(medio,-a,a),(medio,-a,-a),(medio,a,-a),(medio,a,a)]
-        elif normal == (-1, 0, 0):
-            vertices = [(-medio,-a,-a),(-medio,-a,a),(-medio,a,a),(-medio,a,-a)]
-        elif normal == (0, 1, 0):
-            vertices = [(-a,medio,a),(a,medio,a),(a,medio,-a),(-a,medio,-a)]
-        else:  # (0, -1, 0)
-            vertices = [(-a,-medio,-a),(a,-medio,-a),(a,-medio,a),(-a,-medio,a)]
-        glBegin(GL_QUADS)
-        for vertex in vertices:
-            glVertex3f(*vertex)
-        glEnd()
+            return [(-a,-a,medio),(a,-a,medio),(a,a,medio),(-a,a,medio)]
+        if normal == (0, 0, -1):
+            return [(a,-a,-medio),(-a,-a,-medio),(-a,a,-medio),(a,a,-medio)]
+        if normal == (1, 0, 0):
+            return [(medio,-a,a),(medio,-a,-a),(medio,a,-a),(medio,a,a)]
+        if normal == (-1, 0, 0):
+            return [(-medio,-a,-a),(-medio,-a,a),(-medio,a,a),(-medio,a,-a)]
+        if normal == (0, 1, 0):
+            return [(-a,medio,a),(a,medio,a),(a,medio,-a),(-a,medio,-a)]
+        return [(-a,-medio,-a),(a,-medio,-a),(a,-medio,a),(-a,-medio,a)]
+
+    def _crear_o_actualizar_vbo(self):
+        datos = []
+        for normal, vertices in self.CARAS_CUERPO:
+            self._agregar_cuad(datos, normal, NEGRO, vertices)
+        mitad = LADO_PEGATINA / 2.0
+        for normal, color in self.pegatinas.items():
+            vertices = self._vertices_pegatina(normal, color, MEDIO + 0.002, mitad)
+            self._agregar_cuad(datos, normal, color, vertices)
+
+        self.vertex_data = np.ascontiguousarray(datos, dtype=np.float32)
+        if self.vbo is None:
+            self.vbo = vbo.VBO(self.vertex_data, usage=GL_STATIC_DRAW)
+        else:
+            # El contenido solo cambia al finalizar un giro; no se recalcula
+            # ni se vuelve a enviar a la GPU en cada fotograma.
+            self.vbo.set_array(self.vertex_data)
+            self.vbo.copy_data()
 
     def dibujar(self):
-        # Cuerpo negro del cubito.
-        h = MEDIO
-        caras = [
-            ((0,0,1), [(-h,-h,h),(h,-h,h),(h,h,h),(-h,h,h)]),
-            ((0,0,-1), [(h,-h,-h),(-h,-h,-h),(-h,h,-h),(h,h,-h)]),
-            ((1,0,0), [(h,-h,h),(h,-h,-h),(h,h,-h),(h,h,h)]),
-            ((-1,0,0), [(-h,-h,-h),(-h,-h,h),(-h,h,h),(-h,h,-h)]),
-            ((0,1,0), [(-h,h,h),(h,h,h),(h,h,-h),(-h,h,-h)]),
-            ((0,-1,0), [(-h,-h,-h),(h,-h,-h),(h,-h,h),(-h,-h,h)]),
-        ]
-        glColor3f(*NEGRO)
-        glBegin(GL_QUADS)
-        for normal, vertices in caras:
-            glNormal3f(*normal)
-            for vertex in vertices:
-                glVertex3f(*vertex)
-        glEnd()
-
-        # Pegatinas ligeramente separadas del cuerpo para evitar z-fighting.
-        sticker_half = LADO_PEGATINA / 2.0
-        for normal, color in self.pegatinas.items():
-            self._cara(normal, color, MEDIO + 0.002, sticker_half)
+        self.vbo.bind()
+        glEnableClientState(GL_VERTEX_ARRAY)
+        glEnableClientState(GL_NORMAL_ARRAY)
+        glEnableClientState(GL_COLOR_ARRAY)
+        stride = 9 * 4  # posición (3), normal (3), color RGB (3), float32
+        glVertexPointer(3, GL_FLOAT, stride, ctypes.c_void_p(0))
+        glNormalPointer(GL_FLOAT, stride, ctypes.c_void_p(12))
+        glColorPointer(3, GL_FLOAT, stride, ctypes.c_void_p(24))
+        glDrawArrays(GL_QUADS, 0, len(self.vertex_data))
+        glDisableClientState(GL_COLOR_ARRAY)
+        glDisableClientState(GL_NORMAL_ARRAY)
+        glDisableClientState(GL_VERTEX_ARRAY)
+        self.vbo.unbind()
 
 
 class CuboRubik:
