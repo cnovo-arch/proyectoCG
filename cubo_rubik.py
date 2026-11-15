@@ -120,10 +120,13 @@ class Cubito:
         if self.vbo is None:
             self.vbo = vbo.VBO(self.vertex_data, usage=GL_STATIC_DRAW)
         else:
-            # El contenido solo cambia al finalizar un giro; no se recalcula
-            # ni se vuelve a enviar a la GPU en cada fotograma.
+            # Actualizar el contenido del VBO después de confirmar un giro.
             self.vbo.set_array(self.vertex_data)
-            self.vbo.copy_data()
+            self.vbo.bind()
+            try:
+                self.vbo.copy_data()
+            finally:
+                self.vbo.unbind()
 
     def dibujar(self):
         self.vbo.bind()
