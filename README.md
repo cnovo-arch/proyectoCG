@@ -1,6 +1,10 @@
 # Simulador interactivo de Rubik 3×3×3
 
+<<<<<<< HEAD
 Proyecto en Python con Pygame y OpenGL, adaptado al framework de las sesiones S09, S10, S11 (VBOs) y S12.
+=======
+Proyecto en Python con Pygame y OpenGL, adaptado al framework de las sesiones S09, S10, S11 (VBOs) y S12 (esqueleto jerárquico y cinemática directa).
+>>>>>>> features/creacionPropiaArticulaciones
 
 ## Requisitos
 
@@ -75,7 +79,11 @@ Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termi
 ## Archivos
 
 - `main.py`: ventana, bucle principal, eventos y animación de cámara.
+<<<<<<< HEAD
 - `cubo_rubik.py`: 27 cubitos, VBOs de geometría/color/normal, giros, cola, mezcla, comprobación de estado y resolución por historial.
+=======
+- `cubo_rubik.py`: 27 cubitos, VBOs de geometría/color/normal, giros articulados, cola, mezcla, comprobación de estado y resolución por historial.\n- `articulaciones.py`: clase `Articulacion` y cálculo recursivo de matrices locales `L` y globales `W` siguiendo el framework S12.
+>>>>>>> features/creacionPropiaArticulaciones
 - `luces.py`: dos fuentes de luz y materiales especulares estilo Phong.
 - `camara.py`, `configuracion.py`, `usuario.py`, `utilidades.py`: módulos del framework de S09 adaptados/copias de trabajo.
 
@@ -90,7 +98,11 @@ Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termi
 ## Notas técnicas
 
 - Las piezas se modelan con quads OpenGL y normales por cara; no se importa un modelo externo.
+<<<<<<< HEAD
 - Las capas se animan con una rotación temporal alrededor del origen del cubo (pivote común de la capa), equivalente al principio de articulación/pivote de S12.
+=======
+- Las capas se animan mediante una articulación temporal explícita en la jerarquía padre-hijo de S12; su origen es el pivote común de la capa.
+>>>>>>> features/creacionPropiaArticulaciones
 - Al confirmar el giro, las posiciones y las normales de las pegatinas se rotan con permutaciones exactas de coordenadas enteras; así no se acumulan errores de coma flotante en el estado lógico.
 - La iluminación usa el pipeline fijo de OpenGL, con componentes ambientales, difusas y especulares, inspirado en los ejemplos S10. No es un shader GLSL personalizado.
 - La resolución por historial funciona cuando el estado se ha alcanzado desde el estado resuelto mediante los movimientos registrados por el programa. No pretende resolver estados arbitrarios introducidos externamente.

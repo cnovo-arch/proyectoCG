@@ -2,8 +2,13 @@
 """Simulador interactivo de cubo de Rubik 3x3x3 con Pygame y OpenGL.
 
 Framework basado en S09 (Camara, usuario, configuracion, utilidades),
+<<<<<<< HEAD
 iluminación fija de OpenGL inspirada en S10 y giros articulados por capa
 adaptados del concepto de pivote de S12.
+=======
+iluminación fija de OpenGL inspirada en S10, VBOs de S11 y jerarquía
+explícita de articulaciones padre-hijo con cinemática directa de S12.
+>>>>>>> features/creacionPropiaArticulaciones
 """
 from collections import deque
 import math
