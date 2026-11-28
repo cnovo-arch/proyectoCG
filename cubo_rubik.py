@@ -1,17 +1,19 @@
 # cubo_rubik.py
-"""Geometría, estado discreto, animación de capas e historial del Rubik 3x3x3."""
+"""Geometría, estado discreto, animación de capas e historial del Rubik 3x3x3.
+
+Cada cubito guarda su posición (x, y, z valen -1, 0 o 1) y hacia dónde mira
+cada pegatina; con eso se sabe si el cubo está resuelto. Para dibujarlo y
+animar los giros se usan las articulaciones de articulaciones.py, y la
+posición solo se actualiza cuando un giro termina.
+"""
 from collections import deque
 import random
 import ctypes
 import numpy as np
-import pygame
 from OpenGL.arrays import vbo
 from pygame.locals import K_u, K_n, K_l, K_r, K_f, K_b
 from OpenGL.GL import *
-<<<<<<< HEAD
-=======
 from articulaciones import Articulacion, actualizar_matrices
->>>>>>> features/creacionPropiaArticulaciones
 
 
 # RGB de las pegatinas. Se mantienen asociadas a las normales de cada cubito.
@@ -21,8 +23,11 @@ VERDE = (0.02, 0.66, 0.28)
 AZUL = (0.03, 0.25, 0.88)
 ROJO = (0.88, 0.035, 0.055)
 NARANJA = (1.00, 0.28, 0.025)
-NEGRO = (0.035, 0.045, 0.055)
+NEGRO = (0.035, 0.045, 0.055)  # el plástico del cubito (las caras sin pegatina)
 
+# Color de cada cara del cubo resuelto, según su normal hacia fuera. Las letras
+# son la notación del Rubik: U arriba, D abajo, F delante, B detrás, R derecha
+# y L izquierda.
 COLORES_RESUELTOS = {
     (0, 1, 0): BLANCO,   # U
     (0, -1, 0): AMARILLO, # D
@@ -32,15 +37,20 @@ COLORES_RESUELTOS = {
     (-1, 0, 0): NARANJA, # L
 }
 
-# Cubitos de 0.94 de lado y centros separados 1.0 unidad.
-MEDIO = 0.465
+# Cubitos de 0.93 de lado y centros separados 1.0 unidad.
+MEDIO = 0.465           # mitad del lado; entre cubito y cubito queda una ranura de 0.07
 SEPARACION = 1.0
-LADO_PEGATINA = 0.76
-DURACION_GIRO = 0.20
+LADO_PEGATINA = 0.76    # menos que la cara (0.93), por eso se ve un borde negro
+DURACION_GIRO = 0.20    # segundos que tarda cada giro de 90°
 
 
 def rotar_vector(vector, eje, cuartos):
-    """Rota un vector entero alrededor de X/Y/Z en múltiplos exactos de 90°."""
+    """Rota un vector entero alrededor de X/Y/Z en múltiplos exactos de 90°.
+
+    Cada vuelta del bucle gira +90° (antihorario visto desde la punta del eje);
+    con el % 4, un -1 pasa a ser 3 vueltas, que es lo mismo que -90°. Como todo
+    son enteros, no se acumulan errores de redondeo por muchos giros que se hagan.
+    """
     x, y, z = vector
     for _ in range(cuartos % 4):
         if eje == "x":
@@ -59,6 +69,9 @@ class Cubito:
     reconstruye cuando cambia la orientación de sus pegatinas tras completar
     un giro lógico; durante los fotogramas de animación se reutiliza tal cual.
     """
+    # (normal, 4 esquinas) de cada cara del cuerpo. Las esquinas van en sentido
+    # antihorario vistas desde fuera; si no, el glCullFace(GL_BACK) de main.py
+    # quitaría justo las caras que se ven.
     CARAS_CUERPO = [
         ((0, 0, 1), [(-MEDIO,-MEDIO,MEDIO),(MEDIO,-MEDIO,MEDIO),(MEDIO,MEDIO,MEDIO),(-MEDIO,MEDIO,MEDIO)]),
         ((0, 0, -1), [(MEDIO,-MEDIO,-MEDIO),(-MEDIO,-MEDIO,-MEDIO),(-MEDIO,MEDIO,-MEDIO),(MEDIO,MEDIO,-MEDIO)]),
@@ -68,18 +81,19 @@ class Cubito:
         ((0, -1, 0), [(-MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,MEDIO),(-MEDIO,-MEDIO,MEDIO)]),
     ]
 
-<<<<<<< HEAD
     def __init__(self, x, y, z):
         self.posicion = (x, y, z)
-=======
     def __init__(self, x, y, z, raiz):
         self.posicion = (x, y, z)
+        # Su articulación cuelga de la raíz y se coloca con r. El ángulo siempre
+        # es 0 (da igual el eje): lo que gira es la articulación de la capa.
         self.articulacion = Articulacion(
             nombre=f"cubito_{x}_{y}_{z}", padre=raiz,
             r=(x * SEPARACION, y * SEPARACION, z * SEPARACION),
             eje="z", pieza=self
         )
->>>>>>> features/creacionPropiaArticulaciones
+        # Una pegatina por cada cara que da hacia fuera: la roja (1, 0, 0) solo
+        # si x == 1, y así con las seis.
         self.pegatinas = {}
         for normal, color in COLORES_RESUELTOS.items():
             if (normal[0] and x == normal[0]) or (normal[1] and y == normal[1]) or (normal[2] and z == normal[2]):
@@ -89,6 +103,11 @@ class Cubito:
         self._crear_o_actualizar_vbo()
 
     def girar_estado(self, eje, cuartos):
+        """Aplica al cubito un giro que ya ha terminado.
+
+        Mueve su posición y gira las normales de las pegatinas (el color no
+        cambia, solo hacia dónde mira). Luego hay que rehacer el VBO.
+        """
         self.posicion = rotar_vector(self.posicion, eje, cuartos)
         self.pegatinas = {
             rotar_vector(normal, eje, cuartos): color
@@ -103,6 +122,12 @@ class Cubito:
 
     @staticmethod
     def _vertices_pegatina(normal, medio, a):
+        """Esquinas de una pegatina de lado 2 * a en la cara de esa normal.
+
+        El parámetro medio es la distancia desde el centro del cubito. Van en
+        sentido antihorario, como las del cuerpo, y el último return es la cara
+        de abajo (0, -1, 0).
+        """
         if normal == (0, 0, 1):
             return [(-a,-a,medio),(a,-a,medio),(a,a,medio),(-a,a,medio)]
         if normal == (0, 0, -1):
@@ -119,21 +144,21 @@ class Cubito:
         datos = []
         for normal, vertices in self.CARAS_CUERPO:
             self._agregar_cuad(datos, normal, NEGRO, vertices)
+        # Las pegatinas van 0.002 por fuera del cuerpo. En el mismo plano
+        # parpadearían por el test de profundidad (z-fighting).
         mitad = LADO_PEGATINA / 2.0
         for normal, color in self.pegatinas.items():
             vertices = self._vertices_pegatina(normal, MEDIO + 0.002, mitad)
             self._agregar_cuad(datos, normal, color, vertices)
 
+        # Una fila por vértice: posición, normal y color (9 float32).
         self.vertex_data = np.ascontiguousarray(datos, dtype=np.float32)
+        # STATIC_DRAW porque solo cambia al acabar un giro, y solo en su capa.
         if self.vbo is None:
             self.vbo = vbo.VBO(self.vertex_data, usage=GL_STATIC_DRAW)
         else:
-<<<<<<< HEAD
-            # El contenido solo cambia al finalizar un giro; no se recalcula
-            # ni se vuelve a enviar a la GPU en cada fotograma.
-=======
+
             # Actualizar el contenido del VBO después de confirmar un giro.
->>>>>>> features/creacionPropiaArticulaciones
             self.vbo.set_array(self.vertex_data)
             self.vbo.bind()
             try:
@@ -142,10 +167,16 @@ class Cubito:
                 self.vbo.unbind()
 
     def dibujar(self):
+        """Dibuja el cubito en coordenadas locales.
+
+        No lleva glTranslate porque la matriz de su articulación ya viene
+        aplicada desde CuboRubik._dibujar_articulacion.
+        """
         self.vbo.bind()
         glEnableClientState(GL_VERTEX_ARRAY)
         glEnableClientState(GL_NORMAL_ARRAY)
         glEnableClientState(GL_COLOR_ARRAY)
+        # Todo va intercalado: la normal empieza en el byte 12 y el color en el 24.
         stride = 9 * 4  # posición (3), normal (3), color RGB (3), float32
         glVertexPointer(3, GL_FLOAT, stride, ctypes.c_void_p(0))
         glNormalPointer(GL_FLOAT, stride, ctypes.c_void_p(12))
@@ -161,23 +192,30 @@ class CuboRubik:
     """Estado de 27 cubitos y controlador de movimientos no interrumpibles."""
 
     def __init__(self):
-<<<<<<< HEAD
-        self.cubitos = [Cubito(x, y, z)
-=======
+        self.cubitos = Cubito(x, y, z)
+        # Raíz de la jerarquía (centro del cubo, sin pieza). De ella cuelga todo.
         self.raiz = Articulacion("raiz_cubo", r=(0.0, 0.0, 0.0), eje="z")
+        # Articulación de la capa que se está girando, o None.
         self.articulacion_activa = None
         self.cubitos = [Cubito(x, y, z, self.raiz)
->>>>>>> features/creacionPropiaArticulaciones
                         for x in (-1, 0, 1)
                         for y in (-1, 0, 1)
                         for z in (-1, 0, 1)]
+        # cola: órdenes pendientes por orden de llegada (giros o "resolver").
+        # activo: el giro que se está animando, o None.
         self.cola = deque()
         self.activo = None
         # El historial representa los giros confirmados desde el estado resuelto.
         self.historial = []
 
     def solicitar_giro(self, tecla, inverso=False):
+        """Encola el giro de la cara de esa tecla; con inverso=True (Shift) va al revés.
+
+        No mueve nada todavía: el giro empieza cuando le toque en actualizar().
+        """
         # W/A/S/D quedan reservadas para cámara. N representa la cara inferior (D).
+        # (eje, capa, cuartos del giro horario, nombre). El horario es visto de frente
+        # a la cara; por eso R lleva -1 y L lleva 1, aunque las dos giran sobre X.
         mapa = {
             K_r: ("x", 1, -1, "R"),
             K_l: ("x", -1, 1, "L"),
@@ -196,6 +234,13 @@ class CuboRubik:
         })
 
     def mezclar(self, cantidad=20):
+        """Encola tantos giros al azar como diga cantidad.
+
+        Nunca repite eje dos veces seguidas, así no sale R y justo después R al
+        revés. Van al historial como los del teclado, de modo que Retroceso
+        también deshace la mezcla.
+        """
+        # (eje, capa, nombre, cuartos del giro horario)
         caras = [
             ("x", -1, "L", 1), ("x", 1, "R", -1),
             ("y", -1, "D", 1), ("y", 1, "U", -1),
@@ -206,7 +251,7 @@ class CuboRubik:
         for _ in range(max(1, cantidad)):
             opciones = [m for m in caras if not (m[0] == ultimo)]
             eje, capa, nombre, vueltas_base = random.choice(opciones)
-            vueltas = vueltas_base * random.choice((1, -1))
+            vueltas = vueltas_base * random.choice((1, -1))  # horario o antihorario
             movimientos.append((eje, capa, nombre, vueltas))
             ultimo = eje
         for eje, capa, nombre, vueltas in movimientos:
@@ -217,17 +262,18 @@ class CuboRubik:
         print(f"Mezcla encolada: {cantidad} giros.")
 
     def resolver_historial(self):
+        """Encola un marcador "resolver" (lo que hace está en _procesar_comando)."""
         # El marcador se procesa cuando llega su turno: así también incluye los
         # movimientos que estaban previamente en la cola y aún no se habían aplicado.
         self.cola.append({"tipo": "resolver"})
         print("Resolución encolada: se ejecutará al terminar las órdenes anteriores.")
 
-<<<<<<< HEAD
-=======
     def _iniciar_articulacion_giro(self, movimiento):
         """Crea el joint de la capa y cuelga de él sus cubitos temporalmente."""
         eje = movimiento["eje"]
         capa = movimiento["capa"]
+        # Está en el centro (r = 0) y gira sobre el eje del movimiento, así que su
+        # L es solo una rotación.
         self.articulacion_activa = Articulacion(
             nombre=f"giro_{movimiento['nombre']}",
             padre=self.raiz,
@@ -237,10 +283,12 @@ class CuboRubik:
             r=(0.0, 0.0, 0.0),
             eje=eje,
         )
+        # Los de la capa son los que tienen esa coordenada igual a capa (para R, x == 1).
         indice = "xyz".index(eje)
         for cubito in self.cubitos:
             if cubito.posicion[indice] == capa:
                 # La traslación local del cubito es relativa al pivote del joint.
+                # Con el pivote en el origen, sale el mismo r que tenía en la raíz.
                 cubito.articulacion.r = np.array(
                     [cubito.posicion[0] * SEPARACION,
                      cubito.posicion[1] * SEPARACION,
@@ -252,6 +300,8 @@ class CuboRubik:
         """Confirma el giro lógico y devuelve los cubitos a la articulación raíz."""
         for cubito in self.cubitos:
             if cubito.articulacion.padre is self.articulacion_activa:
+                # El joint está justo en ±90°, así que al aplicar el giro lógico y
+                # volver a la raíz el cubito no da ningún salto.
                 cubito.girar_estado(movimiento["eje"], movimiento["vueltas"])
                 cubito.articulacion.reparentar(self.raiz)
                 cubito.articulacion.r = np.array(
@@ -259,14 +309,23 @@ class CuboRubik:
                      cubito.posicion[1] * SEPARACION,
                      cubito.posicion[2] * SEPARACION], dtype=float
                 )
+        # La articulación del giro ya no hace falta; el siguiente giro crea otra.
         if self.articulacion_activa in self.raiz.hijos:
             self.raiz.hijos.remove(self.articulacion_activa)
         self.articulacion_activa.padre = None
         self.articulacion_activa = None
 
->>>>>>> features/creacionPropiaArticulaciones
+
     def _procesar_comando(self, comando):
+        """Ejecuta una orden sacada de la cola.
+
+        Si es un giro, lo pone como activo y devuelve True. Si es "resolver",
+        mete al principio de la cola los giros que deshacen el historial y
+        devuelve False, porque esa orden no se anima.
+        """
         if comando["tipo"] == "resolver":
+            # El historial se recorre al revés y cada giro cambia de sentido.
+            # registrar=False para que estos no vuelvan a entrar en el historial.
             inversos = [
                 {
                     "tipo": "giro", "eje": m["eje"], "capa": m["capa"],
@@ -276,34 +335,34 @@ class CuboRubik:
                 for m in reversed(self.historial)
             ]
             self.historial.clear()
+            # extendleft() mete uno a uno por la izquierda y les da la vuelta; con
+            # reversed() quedan en orden y por delante de lo que hubiera en la cola.
             self.cola.extendleft(reversed(inversos))
             if inversos:
                 print(f"Resolviendo: {len(inversos)} giros inversos.")
             else:
                 print("No hay movimientos registrados; el cubo ya está resuelto (o no hay historial).")
             return False
-<<<<<<< HEAD
-=======
 
->>>>>>> features/creacionPropiaArticulaciones
         self.activo = {
             **comando,
             "tiempo": 0.0,
             "duracion": DURACION_GIRO,
         }
-<<<<<<< HEAD
-=======
+
         self._iniciar_articulacion_giro(self.activo)
->>>>>>> features/creacionPropiaArticulaciones
         return True
 
     def actualizar(self, dt):
+        """Avanza la animación; main.py lo llama en cada fotograma (dt en segundos)."""
+        # Es un while porque un "resolver" no se anima, solo encola giros, y hay
+        # que seguir sacando órdenes hasta dar con un giro.
         if self.activo is None:
             while self.cola and self.activo is None:
                 self._procesar_comando(self.cola.popleft())
 
         if self.activo is None:
-<<<<<<< HEAD
+
             return
 
         self.activo["tiempo"] += dt
@@ -312,7 +371,7 @@ class CuboRubik:
             for cubito in self.cubitos:
                 if cubito.posicion["xyz".index(movimiento["eje"])] == movimiento["capa"]:
                     cubito.girar_estado(movimiento["eje"], movimiento["vueltas"])
-=======
+
             actualizar_matrices(self.raiz)
             return
 
@@ -322,6 +381,7 @@ class CuboRubik:
         self.articulacion_activa.angulo = (
             90.0 * self.activo["vueltas"] * progreso
         )
+        # Los límites (±90°) se aplican aquí porque Articulacion no los comprueba.
         self.articulacion_activa.angulo = max(
             self.articulacion_activa.angulo_min,
             min(self.articulacion_activa.angulo_max,
@@ -333,7 +393,6 @@ class CuboRubik:
             movimiento = self.activo
             # Se confirma el estado discreto solo al llegar exactamente a 90°.
             self._finalizar_articulacion_giro(movimiento)
->>>>>>> features/creacionPropiaArticulaciones
             if movimiento["registrar"]:
                 self.historial.append({
                     "eje": movimiento["eje"],
@@ -342,7 +401,6 @@ class CuboRubik:
                     "nombre": movimiento["nombre"],
                 })
             self.activo = None
-<<<<<<< HEAD
             if self.esta_resuelto():
                 print("Cubo resuelto.")
 
@@ -362,13 +420,17 @@ class CuboRubik:
             glTranslatef(x * SEPARACION, y * SEPARACION, z * SEPARACION)
             cubito.dibujar()
             glPopMatrix()
-=======
             actualizar_matrices(self.raiz)
+            # Detección automática del cubo resuelto: se mira al acabar cada giro
+            # (el aviso sale por consola).
             if self.esta_resuelto():
                 print("Cubo resuelto.")
 
     def _dibujar_articulacion(self, articulacion):
         """Dibuja la jerarquía usando las matrices locales y la pila de OpenGL."""
+        # Lo que se dibuje entre el push y el pop (la pieza y las hijas) hereda la
+        # L de esta articulación y la de todos sus padres. Va L.T porque numpy
+        # guarda la matriz por filas y OpenGL la lee por columnas.
         glPushMatrix()
         glMultMatrixf(articulacion.L.T.astype(np.float32))
         if articulacion.pieza is not None:
@@ -378,14 +440,18 @@ class CuboRubik:
         glPopMatrix()
 
     def dibujar(self):
+        """Dibuja el cubo entero; lo llama renderizar() de main.py."""
         # FK actualiza W para todas las articulaciones; el recorrido gráfico
         # aplica L jerárquicamente, como en el ejemplo BRAZO_FK de S12.
         actualizar_matrices(self.raiz)
         self._dibujar_articulacion(self.raiz)
->>>>>>> features/creacionPropiaArticulaciones
 
     def esta_resuelto(self):
-        """Comprueba que las nueve pegatinas de cada cara tengan el mismo color."""
+        """Comprueba que las nueve pegatinas de cada cara tengan el mismo color.
+
+        Se usa al acabar cada giro (en actualizar) y al pulsar F3 en main.py.
+        """
+        # (normal de la cara, función que dice si un cubito está en esa cara)
         caras = [
             ((1,0,0), lambda p: p[0] == 1),
             ((-1,0,0), lambda p: p[0] == -1),
