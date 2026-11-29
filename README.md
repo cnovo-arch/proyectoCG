@@ -44,7 +44,7 @@ Si el ordenador tiene varias versiones de Python en Windows, también puedes usa
 
 ### Cámara
 
-- Ratón izquierdo + arrastrar: orbitar la cámara.
+- Ratón izquierdo + arrastrar: orbitar la cámara. Al soltar el botón, la cámara se coloca de frente a la cara más cercana, que pasa a ser la **cara principal** (sale por consola).
 - Rueda del ratón: zoom.
 - Flechas: orbitar manualmente.
 - `Q` / `E`: zoom.
@@ -52,10 +52,12 @@ Si el ordenador tiene varias versiones de Python en Windows, también puedes usa
   - `1`: roll objetivo de -90°.
   - `2`: roll objetivo de 0°.
   - `3`: roll objetivo de +90°.
-- `A`: mostrar la cara derecha.
-- `D`: mostrar la cara izquierda.
-- `S`: mostrar la cara superior.
-- `W`: mostrar la cara trasera pasando por arriba.
+- `A`: mostrar la cara que queda a la derecha de la cara principal.
+- `D`: mostrar la cara que queda a la izquierda de la cara principal.
+- `S`: mostrar la cara que queda encima de la cara principal.
+- `W`: mostrar la cara de detrás de la principal, pasando por encima.
+
+`A`, `D`, `S` y `W` se toman siempre desde la cara principal, y la cara a la que se llega pasa a ser la nueva cara principal. Las direcciones son las de la pantalla con roll 0.
 
 Los cambios de cámara se interpolan; no se cambia la vista de golpe. La cámara puede moverse mientras se anima una capa del Rubik.
 
@@ -85,6 +87,7 @@ Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termi
 - `cubo_rubik.py`: 27 cubitos, VBOs de geometría/color/normal, giros articulados, cola, mezcla, comprobación de estado y resolución por historial.\n- `articulaciones.py`: clase `Articulacion` y cálculo recursivo de matrices locales `L` y globales `W` siguiendo el framework S12.
 >>>>>>> features/creacionPropiaArticulaciones
 - `luces.py`: dos fuentes de luz y materiales especulares estilo Phong.
+- `generar_texturas.py` y `texturas/`: imágenes `.png` de las pegatinas y del plástico, y el script que las crea.
 - `camara.py`, `configuracion.py`, `usuario.py`, `utilidades.py`: módulos del framework de S09 adaptados/copias de trabajo.
 
 ## Renderizado optimizado con VBOs (sesión 11)
@@ -107,3 +110,13 @@ Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termi
 - La iluminación usa el pipeline fijo de OpenGL, con componentes ambientales, difusas y especulares, inspirado en los ejemplos S10. No es un shader GLSL personalizado.
 - La resolución por historial funciona cuando el estado se ha alcanzado desde el estado resuelto mediante los movimientos registrados por el programa. No pretende resolver estados arbitrarios introducidos externamente.
 - El programa aún debe probarse en el ordenador de entrega con el contexto OpenGL del sistema y las dependencias instaladas.
+
+## Texturas
+
+Cada cubito se dibuja con texturas cargadas desde ficheros `.png` de la carpeta `texturas/`: una por color de pegatina (`blanco.png`, `amarillo.png`, `verde.png`, `azul.png`, `rojo.png`, `naranja.png`) y `plastico.png` para el cuerpo negro. Se cargan con `pygame.image.load` y se combinan con la iluminación (`GL_MODULATE`).
+
+Las imágenes ya van con el proyecto. Si se borran o se quiere cambiar su aspecto, se vuelven a crear con:
+
+```bash
+python generar_texturas.py
+```

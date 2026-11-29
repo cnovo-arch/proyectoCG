@@ -22,7 +22,7 @@ from OpenGL.GLU import gluPerspective, gluLookAt
 from camara import Camara
 from configuracion import (
     SCREEN_WIDTH, SCREEN_HEIGHT, FOV, NEAR_PLANE, FAR_PLANE, FPS,
-    RADIO_MIN, RADIO_MAX, INVERTIR_CONTROLES
+    RADIO_MIN, RADIO_MAX, INVERTIR_CONTROLES, BOTON_IZQUIERDO_RATON
 )
 from usuario import procesar_eventos_raton
 from cubo_rubik import CuboRubik
@@ -36,11 +36,18 @@ class AnimadorCamara:
     La transición de roll se encola antes que la transición de vista.
     """
     DURACION = 0.32  # segundos por segmento
+    # Pitch con el que se ve cada nivel de cara de frente: abajo, lateral y
+    # arriba. 85° y no 90° para evitar la singularidad de gluLookAt.
+    PITCH_NIVEL = {-1: -85.0, 0: 0.0, 1: 85.0}
 
     def __init__(self, camara):
         self.camara = camara
         self.segmentos = deque()
         self.activo = None
+        # Cara que la cámara tiene delante, como (nivel, yaw). De ella parten
+        # A/D/S/W. Al arrancar se toma la más cercana a la vista inicial (la F),
+        # pero sin mover la cámara, para que se sigan viendo tres caras.
+        self.cara_principal = self._cara_mas_cercana(camara.pitch, camara.yaw)
         # Dónde va a quedar la cámara cuando acaben los segmentos de la cola. Los
         # nuevos parten de aquí, y así la W puede encolar tres seguidos (subir,
         # girar y bajar) sin que uno pise al otro.
@@ -67,20 +74,115 @@ class AnimadorCamara:
         })
         self.plan_pitch, self.plan_yaw, self.plan_roll = objetivo
 
+    @staticmethod
+    def _cara_mas_cercana(pitch, yaw):
+        """Devuelve (nivel, yaw) de la cara del cubo que la cámara tiene más de frente.
+
+        nivel es 1 para la cara de arriba, -1 para la de abajo y 0 para las
+        cuatro laterales. yaw se redondea al múltiplo de 90 más cercano: en un
+        lateral dice qué cara es y arriba o abajo dice hacia qué lado se
+        inclina la cámara, que es lo que fija hacia dónde queda cada cara en
+        pantalla.
+        """
+        # Pasado 45° de inclinación la cara de arriba (o la de abajo) se ve más
+        # de frente que cualquier lateral.
+        if pitch > 45.0:
+            nivel = 1
+        elif pitch < -45.0:
+            nivel = -1
+        else:
+            nivel = 0
+        # float() porque camara.yaw puede venir como número de numpy.
+        yaw_base = round(float(yaw) / 90.0) * 90.0
+        return nivel, yaw_base
+
+    @staticmethod
+    def nombre_cara(cara):
+        """Texto con la letra y el color de una cara (nivel, yaw), para la consola."""
+        nivel, yaw = cara
+        if nivel == 1:
+            return "U (blanca)"
+        if nivel == -1:
+            return "D (amarilla)"
+        # yaw 0 mira a +Z (F), 90 a +X (R), 180 a -Z (B) y 270 a -X (L). El % 4
+        # deja también bien los yaw negativos o de más de una vuelta.
+        laterales = ["F (verde)", "R (roja)", "B (azul)", "L (naranja)"]
+        return laterales[int(round(yaw / 90.0)) % 4]
+
+    def cancelar(self):
+        """Borra los segmentos pendientes y deja la cámara donde está.
+
+        main.py lo llama al pulsar el botón del ratón: si no, el animador
+        seguiría moviendo la cámara mientras se arrastra y los dos se pelearían.
+        """
+        self.segmentos.clear()
+        self.activo = None
+        # El plan vuelve a ser la posición real de la cámara.
+        self.plan_pitch = float(self.camara.pitch)
+        self.plan_yaw = float(self.camara.yaw)
+        self.plan_roll = float(self.camara.roll)
+
+    def encajar_en_cara_cercana(self):
+        """Lleva la cámara de frente a la cara más cercana y la hace cara principal.
+
+        main.py lo llama al soltar el botón izquierdo del ratón. El roll no se
+        toca, se queda el que hubiera.
+        """
+        self.cancelar()
+        self.cara_principal = self._cara_mas_cercana(self.camara.pitch, self.camara.yaw)
+        nivel, yaw = self.cara_principal
+        self._encolar_objetivo(pitch=self.PITCH_NIVEL[nivel], yaw=yaw)
+        print(f"Cara principal: {self.nombre_cara(self.cara_principal)}")
+
     def ordenar_vista(self, tecla, roll_objetivo):
+        """Encola la vista de A/D/S/W tomando como referencia la cara principal.
+
+        Las direcciones son las de la pantalla con roll 0, vistas desde la cara
+        principal: A lleva a la cara que queda a su derecha, D a la de su
+        izquierda, S a la de encima y W a la de detrás, pasando por encima. Al
+        acabar, la cara a la que se llega pasa a ser la nueva cara principal.
+        """
         # Primero se aplica el roll seleccionado con 1, 2 o 3.
         self._encolar_objetivo(roll=roll_objetivo)
 
-        if tecla == K_a:       # Vista de la cara derecha
-            self._encolar_objetivo(pitch=0.0, yaw=90.0)
-        elif tecla == K_d:     # Vista de la cara izquierda
-            self._encolar_objetivo(pitch=0.0, yaw=-90.0)
-        elif tecla == K_s:     # Vista superior; 85° evita singularidad en gluLookAt
-            self._encolar_objetivo(pitch=85.0)
-        elif tecla == K_w:     # Vista trasera pasando por arriba
-            self._encolar_objetivo(pitch=85.0)
-            self._encolar_objetivo(yaw=180.0)
-            self._encolar_objetivo(pitch=0.0)
+        nivel, yaw = self.cara_principal
+        # Lista de paradas (nivel, yaw) por las que pasa la cámara. Se encola un
+        # segmento por parada, como hacía antes la W con sus tres.
+        #
+        # Vistas desde cualquier cara (lateral, de arriba o de abajo) la cara de
+        # la derecha en pantalla es el lateral de yaw + 90 y la de la izquierda
+        # el de yaw - 90. Lo que cambia es la de encima: desde un lateral es la
+        # de arriba; desde arriba es el lateral opuesto (yaw + 180), porque la
+        # cámara está inclinada hacia el lado de yaw; y desde abajo es el
+        # lateral de yaw.
+        if tecla == K_a:       # Cara de la derecha
+            paradas = [(0, yaw + 90.0)]
+        elif tecla == K_d:     # Cara de la izquierda
+            paradas = [(0, yaw - 90.0)]
+        elif tecla == K_s:     # Cara de encima
+            if nivel == 0:
+                paradas = [(1, yaw)]
+            elif nivel == 1:
+                # Se gira arriba del todo y se baja por el otro lado, igual
+                # que la W de antes (con pitch y yaw no se puede pasar por el polo).
+                paradas = [(1, yaw + 180.0), (0, yaw + 180.0)]
+            else:
+                paradas = [(0, yaw)]
+        elif tecla == K_w:     # Cara de detrás, pasando por la de encima
+            if nivel == 0:
+                paradas = [(1, yaw), (1, yaw + 180.0), (0, yaw + 180.0)]
+            elif nivel == 1:
+                paradas = [(1, yaw + 180.0), (0, yaw + 180.0), (-1, yaw + 180.0)]
+            else:
+                paradas = [(0, yaw), (1, yaw)]
+        else:
+            return
+
+        for parada_nivel, parada_yaw in paradas:
+            self._encolar_objetivo(pitch=self.PITCH_NIVEL[parada_nivel], yaw=parada_yaw)
+        # La última parada es la cara que queda delante.
+        self.cara_principal = paradas[-1]
+        print(f"Cara principal: {self.nombre_cara(self.cara_principal)}")
 
     def actualizar(self, dt):
         """Acerca la cámara al objetivo del segmento activo (se llama en cada fotograma)."""
@@ -190,15 +292,16 @@ def renderizar(camara, cubo, modo_luces):
 def mostrar_ayuda():
     print("""
 CONTROLES DEL SIMULADOR
-  Ratón izquierdo + arrastrar : orbitar cámara
+  Ratón izquierdo + arrastrar : orbitar cámara; al soltar se pone de frente
+                                a la cara más cercana (cara principal)
   Rueda del ratón              : zoom
   1 + A/D/S/W                  : roll -90° y vista solicitada
   2 + A/D/S/W                  : roll 0° y vista solicitada
   3 + A/D/S/W                  : roll +90° y vista solicitada
-  A                            : mostrar cara derecha
-  D                            : mostrar cara izquierda
-  S                            : mostrar cara superior
-  W                            : mostrar cara trasera pasando por arriba
+  A                            : cara a la derecha de la cara principal
+  D                            : cara a la izquierda de la cara principal
+  S                            : cara encima de la cara principal
+  W                            : cara detrás de la principal, pasando por encima
   U / N / L / R / F / B        : girar una capa del cubo (N es la cara inferior)
   Shift + U/N/L/R/F/B          : giro inverso de esa capa
   Espacio                      : mezclar (20 giros aleatorios)
@@ -245,7 +348,18 @@ def main():
             # El ratón lo lleva usuario.py del framework (órbita y zoom).
             elif evento.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP,
                                   pygame.MOUSEMOTION, pygame.MOUSEWHEEL):
+                # Solo el botón izquierdo: la rueda también llega como botones
+                # 4 y 5 y no debe encajar la cámara.
+                izquierdo = getattr(evento, "button", None) == BOTON_IZQUIERDO_RATON
+                # Al pulsar se paran las vistas pendientes, para que el arrastre
+                # mueva la cámara sin que el animador la devuelva a su sitio.
+                if evento.type == pygame.MOUSEBUTTONDOWN and izquierdo:
+                    animador_camara.cancelar()
                 procesar_eventos_raton(evento, camara)
+                # Al soltar, la cámara se coloca de frente a la cara más cercana,
+                # que pasa a ser la cara principal para A/D/S/W.
+                if evento.type == pygame.MOUSEBUTTONUP and izquierdo:
+                    animador_camara.encajar_en_cara_cercana()
             elif evento.type == KEYDOWN:
                 if evento.key == K_ESCAPE:
                     ejecutando = False

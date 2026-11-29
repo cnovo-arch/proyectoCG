@@ -19,7 +19,11 @@ def configurar_luces():
     glEnable(GL_COLOR_MATERIAL)
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
 
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (0.12, 0.12, 0.14, 1.0))
+    # Luz ambiente de toda la escena. Llega igual a todas las caras, mire donde
+    # mire la normal; por eso es la que deja ver el color de una cara a la que
+    # no le da ninguna de las dos luces (la roja vista de frente, la amarilla
+    # desde abajo). Con 0.12 esas caras salían casi negras.
+    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, (0.30, 0.30, 0.32, 1.0))
     # LIGHT0 es la luz principal, blanca y algo cálida. LIGHT1 es un relleno
     # azulado, más flojo, que ilumina desde el otro lado. Los difusos de aquí no
     # llegan a verse: posicionar_luces() los cambia en cada fotograma según el modo.
