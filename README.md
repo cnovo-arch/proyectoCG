@@ -48,32 +48,32 @@ Si el ordenador tiene varias versiones de Python en Windows, también puedes usa
 - Rueda del ratón: zoom.
 - Flechas: orbitar manualmente.
 - `Q` / `E`: zoom.
-- Mantén `1`, `2` o `3` y pulsa `A`, `D`, `S` o `W`:
-  - `1`: roll objetivo de -90°.
-  - `2`: roll objetivo de 0°.
-  - `3`: roll objetivo de +90°.
 - `A`: mostrar la cara que queda a la derecha de la cara principal.
 - `D`: mostrar la cara que queda a la izquierda de la cara principal.
 - `S`: mostrar la cara que queda encima de la cara principal.
 - `W`: mostrar la cara de detrás de la principal, pasando por encima.
 
-`A`, `D`, `S` y `W` se toman siempre desde la cara principal, y la cara a la que se llega pasa a ser la nueva cara principal. Las direcciones son las de la pantalla con roll 0.
+`A`, `D`, `S` y `W` se toman siempre desde la cara principal, y la cara a la que se llega pasa a ser la nueva cara principal. Las direcciones son las que se ven en pantalla.
 
 Los cambios de cámara se interpolan; no se cambia la vista de golpe. La cámara puede moverse mientras se anima una capa del Rubik.
 
 ### Cubo
 
-- `R`: girar la cara derecha.
-- `L`: girar la cara izquierda.
-- `U`: girar la cara superior.
-- `N`: girar la cara inferior (N se usa para no entrar en conflicto con `D`, que controla la cámara).
-- `F`: girar la cara frontal.
-- `B`: girar la cara trasera.
-- `Shift` + una de esas teclas: giro inverso.
+Las teclas de giro se toman desde la **cara principal**: la fila de arriba es la que se ve arriba en pantalla, la columna de la derecha la que se ve a la derecha, etc.
+
+- `U`: girar la fila horizontal de arriba.
+- `J`: girar la fila horizontal del medio.
+- `M`: girar la fila horizontal de abajo.
+- `I`: girar la columna vertical de la izquierda.
+- `O`: girar la columna vertical del medio.
+- `P`: girar la columna vertical de la derecha.
+- `Shift` + una de esas teclas: el mismo giro en sentido contrario.
+
+Sin `Shift`, las filas se mueven hacia la izquierda y las columnas hacia arriba. Con `J` y `O` también se mueven los centros, así que el color de cada cara puede cambiar; la consola indica el color del centro de la cara principal.
 - `Espacio`: encolar una mezcla de 20 movimientos.
 - `Retroceso`: resolver invirtiendo el historial de movimientos.
-- `F1` / `F2`: alternar dos configuraciones de iluminación.
-- `F3`: comprobar si las seis caras están uniformes.
+- `F1` / `F2` (o `1` / `2`): alternar dos configuraciones de iluminación.
+- `F3` (o `3`): comprobar si las seis caras están uniformes.
 - `Esc`: salir.
 
 Los movimientos de las capas se procesan mediante una cola FIFO. Cada giro termina exactamente a 90°, actualiza la posición entera de los cubitos y la orientación de sus pegatinas, y solo entonces comienza el siguiente movimiento.

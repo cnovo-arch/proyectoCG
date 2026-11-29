@@ -18,7 +18,7 @@ import os
 import numpy as np
 import pygame
 from OpenGL.arrays import vbo
-from pygame.locals import K_u, K_n, K_l, K_r, K_f, K_b
+from pygame.locals import K_u, K_j, K_m, K_i, K_o, K_p
 from OpenGL.GL import *
 from articulaciones import Articulacion, actualizar_matrices
 
@@ -42,6 +42,35 @@ COLORES_RESUELTOS = {
     (0, 0, -1): AZUL,    # B
     (1, 0, 0): ROJO,     # R
     (-1, 0, 0): NARANJA, # L
+}
+
+# Nombre de cada color para los mensajes de la consola (en femenino, porque
+# se dice de la cara: "cara roja").
+NOMBRES_COLOR = {
+    BLANCO: "blanca", AMARILLO: "amarilla", VERDE: "verde",
+    AZUL: "azul", ROJO: "roja", NARANJA: "naranja",
+}
+
+# Teclas de giro: (tipo, posición). Las filas giran alrededor del eje que en
+# pantalla va hacia arriba y las columnas alrededor del que va a la derecha.
+# La posición es 1 para la fila de arriba o la columna de la derecha, 0 para
+# la del medio y -1 para la de abajo o la de la izquierda. Todo se cuenta
+# desde la cara principal (ver solicitar_giro).
+TECLAS_GIRO = {
+    K_u: ("fila", 1),       # fila de arriba
+    K_j: ("fila", 0),       # fila del medio
+    K_m: ("fila", -1),      # fila de abajo
+    K_i: ("columna", -1),   # columna de la izquierda
+    K_o: ("columna", 0),    # columna del medio
+    K_p: ("columna", 1),    # columna de la derecha
+}
+
+# Nombre de cada capa con la notación del Rubik, según (eje, capa). Las del
+# medio son M (entre L y R), E (entre U y D) y S (entre F y B).
+NOMBRES_CAPA = {
+    ("x", 1): "R", ("x", 0): "M", ("x", -1): "L",
+    ("y", 1): "U", ("y", 0): "E", ("y", -1): "D",
+    ("z", 1): "F", ("z", 0): "S", ("z", -1): "B",
 }
 
 # Cubitos de 0.93 de lado y centros separados 1.0 unidad.
@@ -245,6 +274,8 @@ class Cubito:
         self.tramos.append((NEGRO, 0, len(datos)))
         # Las pegatinas van 0.002 por fuera del cuerpo. En el mismo plano
         # parpadearían por el test de profundidad (z-fighting).
+        # Con un búfer de profundidad de 16 bits eso no basta; por eso el
+        # cuerpo se dibuja además con glPolygonOffset (en dibujar()).
         mitad = LADO_PEGATINA / 2.0
         for normal, color in self.pegatinas.items():
             vertices = self._vertices_pegatina(normal, MEDIO + 0.002, mitad)
@@ -292,7 +323,22 @@ class Cubito:
         # solo el tramo indicado (desde primero, tantos vértices como cuantos).
         for color, primero, cuantos in self.tramos:
             glBindTexture(GL_TEXTURE_2D, self.texturas[color])
+            # El cuerpo (el tramo del plástico) se dibuja con glPolygonOffset,
+            # que lo empuja un poco hacia el fondo en el búfer de profundidad.
+            # Así la pegatina siempre gana al plástico de debajo, aunque el
+            # búfer tenga pocos bits (con 16 bits los 0.002 de separación no
+            # bastan y el plástico la tapaba). Solo cambia la profundidad, no
+            # dónde se pinta el cuadrado.
+            es_cuerpo = color == NEGRO
+            if es_cuerpo:
+                glEnable(GL_POLYGON_OFFSET_FILL)
+                # (factor, unidades): factor tiene en cuenta lo inclinada que
+                # está la cara respecto a la cámara y unidades suma un margen
+                # fijo, medido en el paso más pequeño del búfer.
+                glPolygonOffset(1.0, 2.0)
             glDrawArrays(GL_QUADS, primero, cuantos)
+            if es_cuerpo:
+                glDisable(GL_POLYGON_OFFSET_FILL)
         # Se desactivan al acabar, y así los ejes de main.py (que no usan
         # arrays) no leen datos de este VBO.
         glDisableClientState(GL_TEXTURE_COORD_ARRAY)
@@ -325,33 +371,59 @@ class CuboRubik:
         # El historial representa los giros confirmados desde el estado resuelto.
         self.historial = []
 
-    def solicitar_giro(self, tecla, inverso=False):
-        """Encola el giro de la cara de esa tecla; con inverso=True (Shift) va al revés.
+    def solicitar_giro(self, tecla, derecha, arriba, inverso=False):
+        """Encola el giro de la fila o columna de esa tecla; con inverso=True (Shift) va al revés.
 
+        derecha y arriba son los vectores enteros que en pantalla van hacia la
+        derecha y hacia arriba vistos desde la cara principal (los calcula
+        AnimadorCamara.ejes_pantalla en main.py). Con ellos U/J/M/I/O/P giran
+        siempre la fila o columna que se ve en pantalla, esté la cámara en la
+        cara que esté.
+
+        Sentido normal (sin Shift): las filas se mueven hacia la izquierda,
+        como el giro U de la notación, y las columnas hacia arriba, como el R.
         No mueve nada todavía: el giro empieza cuando le toque en actualizar().
         """
-        # W/A/S/D quedan reservadas para cámara. N representa la cara inferior (D).
-        # (eje, capa, cuartos del giro horario, nombre). El horario es visto de frente
-        # a la cara; por eso R lleva -1 y L lleva 1, aunque las dos giran sobre X.
-        mapa = {
-            K_r: ("x", 1, -1, "R"),
-            K_l: ("x", -1, 1, "L"),
-            K_u: ("y", 1, -1, "U"),
-            K_n: ("y", -1, 1, "D"),
-            K_f: ("z", 1, -1, "F"),
-            K_b: ("z", -1, 1, "B"),
-        }
-        # Cualquier otra tecla no hace nada.
-        if tecla not in mapa:
+        # W/A/S/D quedan reservadas para cámara.
+        if tecla not in TECLAS_GIRO:
             return
-        eje, capa, giro_horario, nombre = mapa[tecla]
-        # El giro inverso es el mismo con el signo cambiado (-1 <-> 1).
-        vueltas = -giro_horario if inverso else giro_horario
+        tipo, posicion = TECLAS_GIRO[tecla]
+        # Las filas giran sobre el eje "arriba" y las columnas sobre "derecha".
+        vector = arriba if tipo == "fila" else derecha
+        # El vector tiene un solo componente distinto de 0, que dice el eje
+        # (x, y o z) y hacia qué lado apunta (signo +1 o -1).
+        indice = next(k for k in range(3) if vector[k] != 0)
+        eje = "xyz"[indice]
+        signo = vector[indice]
+        # La fila de arriba es la capa que está en el lado de "arriba": si arriba
+        # es -Z, es la capa z = -1. Por eso se multiplica por el signo.
+        capa = posicion * signo
+        # Girar -90° alrededor de "arriba" lleva lo de delante hacia la izquierda,
+        # y -90° alrededor de "derecha" lo lleva hacia arriba (rotar_vector gira
+        # +90° en sentido antihorario visto desde la punta del eje). Si el vector
+        # apunta al lado negativo del eje, el giro en el mundo es el contrario.
+        vueltas = -signo
+        if inverso:
+            vueltas = -vueltas
+        nombre = NOMBRES_CAPA[(eje, capa)]
         # registrar=True: al terminar, el giro entra en el historial.
         self.cola.append({
             "tipo": "giro", "eje": eje, "capa": capa,
             "vueltas": vueltas, "nombre": nombre, "registrar": True
         })
+
+    def nombre_color_centro(self, normal):
+        """Nombre del color del centro que hay ahora en la cara de esa normal.
+
+        Los centros solo se mueven con los giros de las capas del medio (J y O),
+        pero entonces la cara de delante ya no tiene por qué ser la verde.
+        """
+        for cubito in self.cubitos:
+            # El centro de una cara es el cubito cuya posición coincide con su
+            # normal, por ejemplo (1, 0, 0) para la R, y su única pegatina mira hacia fuera.
+            if cubito.posicion == tuple(normal):
+                return NOMBRES_COLOR.get(cubito.pegatinas.get(tuple(normal)), "?")
+        return "?"
 
     def mezclar(self, cantidad=20):
         """Encola tantos giros al azar como diga cantidad.

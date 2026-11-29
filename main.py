@@ -11,9 +11,10 @@ explícita de articulaciones padre-hijo con cinemática directa de S12.
 >>>>>>> features/creacionPropiaArticulaciones
 """
 from collections import deque
+import math
 import pygame
 from pygame.locals import DOUBLEBUF, OPENGL, QUIT, KEYDOWN, K_ESCAPE, K_1, K_2, K_3
-from pygame.locals import K_w, K_a, K_s, K_d, K_u, K_n, K_l, K_r, K_f, K_b
+from pygame.locals import K_w, K_a, K_s, K_d, K_u, K_j, K_m, K_i, K_o, K_p
 from pygame.locals import K_UP, K_DOWN, K_LEFT, K_RIGHT, K_q, K_e, K_BACKSPACE, K_SPACE, K_F1, K_F2, K_F3
 from pygame.locals import KMOD_SHIFT
 from OpenGL.GL import *
@@ -25,7 +26,7 @@ from configuracion import (
     RADIO_MIN, RADIO_MAX, INVERTIR_CONTROLES, BOTON_IZQUIERDO_RATON
 )
 from usuario import procesar_eventos_raton
-from cubo_rubik import CuboRubik
+from cubo_rubik import CuboRubik, TECLAS_GIRO
 from luces import configurar_luces, posicionar_luces
 
 
@@ -33,15 +34,20 @@ class AnimadorCamara:
     """Secuencia de transiciones suaves para la cámara orbital.
 
     Las órdenes de cámara son independientes de la cola de giros del Rubik.
-    La transición de roll se encola antes que la transición de vista.
+    Además guarda la cara principal, de la que dependen A/D/S/W y también
+    U/J/M/I/O/P (las filas y columnas se cuentan como se ven desde ella).
     """
     DURACION = 0.32  # segundos por segmento
     # Pitch con el que se ve cada nivel de cara de frente: abajo, lateral y
     # arriba. 85° y no 90° para evitar la singularidad de gluLookAt.
     PITCH_NIVEL = {-1: -85.0, 0: 0.0, 1: 85.0}
 
-    def __init__(self, camara):
+    def __init__(self, camara, cubo=None):
         self.camara = camara
+        # El cubo solo se usa para decir de qué color es el centro de la cara
+        # principal: con los giros de las capas del medio (J y O) los centros
+        # cambian de sitio y el color ya no va siempre con la misma cara.
+        self.cubo = cubo
         self.segmentos = deque()
         self.activo = None
         # Cara que la cámara tiene delante, como (nivel, yaw). De ella parten
@@ -97,17 +103,48 @@ class AnimadorCamara:
         return nivel, yaw_base
 
     @staticmethod
-    def nombre_cara(cara):
-        """Texto con la letra y el color de una cara (nivel, yaw), para la consola."""
+    def ejes_pantalla(cara):
+        """Vectores enteros (derecha, arriba, normal) de la pantalla vistos desde una cara.
+
+        derecha y arriba son las direcciones del mundo que salen hacia la
+        derecha y hacia arriba en la pantalla cuando la cámara mira de frente a
+        esa cara; normal es la de la cara, que apunta hacia la cámara. Con ellos
+        CuboRubik sabe qué capa es la fila de arriba o la columna de la derecha.
+        """
         nivel, yaw = cara
-        if nivel == 1:
-            return "U (blanca)"
-        if nivel == -1:
-            return "D (amarilla)"
-        # yaw 0 mira a +Z (F), 90 a +X (R), 180 a -Z (B) y 270 a -X (L). El % 4
-        # deja también bien los yaw negativos o de más de una vuelta.
-        laterales = ["F (verde)", "R (roja)", "B (azul)", "L (naranja)"]
-        return laterales[int(round(yaw / 90.0)) % 4]
+        # Dirección horizontal hacia la que mira el lado de yaw: 0 es +Z, 90 es
+        # +X, 180 es -Z y 270 es -X. round() deja los senos y cosenos en -1, 0 o 1.
+        a = math.radians(yaw)
+        lado = (int(round(math.sin(a))), 0, int(round(math.cos(a))))
+        if nivel == 0:
+            normal = lado
+            arriba = (0, 1, 0)
+        elif nivel == 1:
+            # Desde arriba la cámara está inclinada hacia el lado de yaw, así
+            # que en pantalla lo de arriba es el lado contrario.
+            normal = (0, 1, 0)
+            arriba = (-lado[0], 0, -lado[2])
+        else:
+            # Desde abajo lo de arriba en pantalla es el propio lado de yaw.
+            normal = (0, -1, 0)
+            arriba = lado
+        # derecha = arriba x normal (producto vectorial). Desde F sale +X.
+        derecha = (arriba[1] * normal[2] - arriba[2] * normal[1],
+                   arriba[2] * normal[0] - arriba[0] * normal[2],
+                   arriba[0] * normal[1] - arriba[1] * normal[0])
+        return derecha, arriba, normal
+
+    def nombre_cara(self, cara):
+        """Texto con la letra y el color de una cara (nivel, yaw), para la consola."""
+        _, _, normal = self.ejes_pantalla(cara)
+        # La letra depende solo de dónde está la cara (U arriba, F delante...).
+        letras = {(0, 1, 0): "U", (0, -1, 0): "D", (0, 0, 1): "F",
+                  (0, 0, -1): "B", (1, 0, 0): "R", (-1, 0, 0): "L"}
+        letra = letras[normal]
+        if self.cubo is None:
+            return letra
+        # El color se mira en el centro que haya ahora en esa cara.
+        return f"{letra} ({self.cubo.nombre_color_centro(normal)})"
 
     def cancelar(self):
         """Borra los segmentos pendientes y deja la cámara donde está.
@@ -125,8 +162,7 @@ class AnimadorCamara:
     def encajar_en_cara_cercana(self):
         """Lleva la cámara de frente a la cara más cercana y la hace cara principal.
 
-        main.py lo llama al soltar el botón izquierdo del ratón. El roll no se
-        toca, se queda el que hubiera.
+        main.py lo llama al soltar el botón izquierdo del ratón.
         """
         self.cancelar()
         self.cara_principal = self._cara_mas_cercana(self.camara.pitch, self.camara.yaw)
@@ -134,17 +170,15 @@ class AnimadorCamara:
         self._encolar_objetivo(pitch=self.PITCH_NIVEL[nivel], yaw=yaw)
         print(f"Cara principal: {self.nombre_cara(self.cara_principal)}")
 
-    def ordenar_vista(self, tecla, roll_objetivo):
+    def ordenar_vista(self, tecla):
         """Encola la vista de A/D/S/W tomando como referencia la cara principal.
 
-        Las direcciones son las de la pantalla con roll 0, vistas desde la cara
-        principal: A lleva a la cara que queda a su derecha, D a la de su
-        izquierda, S a la de encima y W a la de detrás, pasando por encima. Al
-        acabar, la cara a la que se llega pasa a ser la nueva cara principal.
+        Las direcciones son las de la pantalla vistas desde la cara principal:
+        A lleva a la cara que queda a su derecha, D a la de su izquierda, S a la
+        de encima y W a la de detrás, pasando por encima. Al acabar, la cara a
+        la que se llega pasa a ser la nueva cara principal.
         """
-        # Primero se aplica el roll seleccionado con 1, 2 o 3.
-        self._encolar_objetivo(roll=roll_objetivo)
-
+        # El roll ya no se toca (se quitaron las teclas 1, 2 y 3); se queda en 0.
         nivel, yaw = self.cara_principal
         # Lista de paradas (nivel, yaw) por las que pasa la cámara. Se encola un
         # segmento por parada, como hacía antes la W con sus tres.
@@ -231,6 +265,11 @@ class AnimadorCamara:
 def inicializar_escena():
     """Crea la ventana con OpenGL y deja puesto lo que no cambia entre fotogramas."""
     pygame.init()
+    # Se pide un búfer de profundidad de 24 bits. Si no se pide, en Windows
+    # suele salir de 16 y no distingue la pegatina del plástico que tiene
+    # debajo (están a 0.002 de distancia), así que el plástico la tapa.
+    # Tiene que ir antes de set_mode, que es cuando se crea el contexto.
+    pygame.display.gl_set_attribute(pygame.GL_DEPTH_SIZE, 24)
     pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), DOUBLEBUF | OPENGL)
     pygame.display.set_caption("Simulador Rubik 3x3x3 — Computación Gráfica")
     glViewport(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
@@ -295,19 +334,19 @@ CONTROLES DEL SIMULADOR
   Ratón izquierdo + arrastrar : orbitar cámara; al soltar se pone de frente
                                 a la cara más cercana (cara principal)
   Rueda del ratón              : zoom
-  1 + A/D/S/W                  : roll -90° y vista solicitada
-  2 + A/D/S/W                  : roll 0° y vista solicitada
-  3 + A/D/S/W                  : roll +90° y vista solicitada
   A                            : cara a la derecha de la cara principal
   D                            : cara a la izquierda de la cara principal
   S                            : cara encima de la cara principal
   W                            : cara detrás de la principal, pasando por encima
-  U / N / L / R / F / B        : girar una capa del cubo (N es la cara inferior)
-  Shift + U/N/L/R/F/B          : giro inverso de esa capa
+  U / J / M                    : girar la fila de arriba / del medio / de abajo
+                                 (vistas desde la cara principal, hacia la izquierda)
+  I / O / P                    : girar la columna izquierda / del medio / derecha
+                                 (vistas desde la cara principal, hacia arriba)
+  Shift + U/J/M/I/O/P          : el mismo giro en sentido contrario
   Espacio                      : mezclar (20 giros aleatorios)
   Retroceso                    : resolver invirtiendo el historial
-  F1 / F2                      : cambiar configuración de luces
-  F3                           : mostrar si el cubo está resuelto
+  F1 / F2  (o 1 / 2)           : cambiar configuración de luces
+  F3       (o 3)               : mostrar si el cubo está resuelto
   Q / E                        : zoom alejar / acercar
   Flechas                      : orbitar la cámara manualmente
   Esc                          : salir
@@ -328,12 +367,11 @@ def main():
     # Algo por encima y hacia la derecha, para que se vean F, R y U a la vez.
     camara = Camara(pitch=22.0, yaw=28.0, radio=9.5)
     camara.actualizar_camara()
-    animador_camara = AnimadorCamara(camara)
+    # El cubo se crea antes que el animador, que lo usa para saber el color
+    # del centro de la cara principal.
     cubo = CuboRubik()
+    animador_camara = AnimadorCamara(camara, cubo)
     modo_luces = 1
-    # 1, 2 y 3 solo eligen el roll de la siguiente vista con A/D/S/W.
-    teclas_numero = {K_1: -90.0, K_2: 0.0, K_3: 90.0}
-    roll_seleccionado = 0.0
     ejecutando = True
     mostrar_ayuda()
 
@@ -363,25 +401,30 @@ def main():
             elif evento.type == KEYDOWN:
                 if evento.key == K_ESCAPE:
                     ejecutando = False
-                elif evento.key in teclas_numero:
-                    roll_seleccionado = teclas_numero[evento.key]
                 elif evento.key in (K_a, K_d, K_s, K_w):
-                    animador_camara.ordenar_vista(evento.key, roll_seleccionado)
+                    animador_camara.ordenar_vista(evento.key)
                 elif evento.key == K_SPACE:
                     cubo.mezclar(20)
                 elif evento.key == K_BACKSPACE:
                     cubo.resolver_historial()
-                elif evento.key == K_F1:
+                # 1, 2 y 3 hacen lo mismo que F1, F2 y F3, para los teclados en los
+                # que las teclas F controlan el volumen y no le llegan al programa.
+                elif evento.key in (K_F1, K_1):
                     modo_luces = 1
                     print("Iluminación 1: luz principal + relleno suave.")
-                elif evento.key == K_F2:
+                elif evento.key in (K_F2, K_2):
                     modo_luces = 2
                     print("Iluminación 2: luz lateral más contrastada.")
-                elif evento.key == K_F3:
+                elif evento.key in (K_F3, K_3):
                     print("Cubo resuelto." if cubo.esta_resuelto() else "El cubo todavía está mezclado.")
                 # Con Shift pulsado, evento.mod & KMOD_SHIFT no es 0 y el giro va al revés.
-                elif evento.key in (K_u, K_n, K_l, K_r, K_f, K_b):
-                    cubo.solicitar_giro(evento.key, inverso=bool(evento.mod & KMOD_SHIFT))
+                # U/J/M/I/O/P se pasan con los ejes de la cara principal, para que
+                # "la fila de arriba" sea la de arriba tal como se ve en pantalla.
+                elif evento.key in TECLAS_GIRO:
+                    derecha, arriba, _ = animador_camara.ejes_pantalla(
+                        animador_camara.cara_principal)
+                    cubo.solicitar_giro(evento.key, derecha, arriba,
+                                        inverso=bool(evento.mod & KMOD_SHIFT))
 
         # Movimiento manual continuo de cámara; independiente de las capas del cubo.
         # Va con key.get_pressed() porque estas teclas actúan mientras se mantienen
