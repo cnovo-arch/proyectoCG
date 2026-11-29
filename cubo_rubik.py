@@ -81,8 +81,6 @@ class Cubito:
         ((0, -1, 0), [(-MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,-MEDIO),(MEDIO,-MEDIO,MEDIO),(-MEDIO,-MEDIO,MEDIO)]),
     ]
 
-    def __init__(self, x, y, z):
-        self.posicion = (x, y, z)
     def __init__(self, x, y, z, raiz):
         self.posicion = (x, y, z)
         # Su articulación cuelga de la raíz y se coloca con r. El ángulo siempre
@@ -157,7 +155,6 @@ class Cubito:
         if self.vbo is None:
             self.vbo = vbo.VBO(self.vertex_data, usage=GL_STATIC_DRAW)
         else:
-
             # Actualizar el contenido del VBO después de confirmar un giro.
             self.vbo.set_array(self.vertex_data)
             self.vbo.bind()
@@ -192,7 +189,6 @@ class CuboRubik:
     """Estado de 27 cubitos y controlador de movimientos no interrumpibles."""
 
     def __init__(self):
-        self.cubitos = Cubito(x, y, z)
         # Raíz de la jerarquía (centro del cubo, sin pieza). De ella cuelga todo.
         self.raiz = Articulacion("raiz_cubo", r=(0.0, 0.0, 0.0), eje="z")
         # Articulación de la capa que se está girando, o None.
@@ -315,7 +311,6 @@ class CuboRubik:
         self.articulacion_activa.padre = None
         self.articulacion_activa = None
 
-
     def _procesar_comando(self, comando):
         """Ejecuta una orden sacada de la cola.
 
@@ -349,7 +344,6 @@ class CuboRubik:
             "tiempo": 0.0,
             "duracion": DURACION_GIRO,
         }
-
         self._iniciar_articulacion_giro(self.activo)
         return True
 
@@ -362,16 +356,6 @@ class CuboRubik:
                 self._procesar_comando(self.cola.popleft())
 
         if self.activo is None:
-
-            return
-
-        self.activo["tiempo"] += dt
-        if self.activo["tiempo"] >= self.activo["duracion"]:
-            movimiento = self.activo
-            for cubito in self.cubitos:
-                if cubito.posicion["xyz".index(movimiento["eje"])] == movimiento["capa"]:
-                    cubito.girar_estado(movimiento["eje"], movimiento["vueltas"])
-
             actualizar_matrices(self.raiz)
             return
 
@@ -401,25 +385,6 @@ class CuboRubik:
                     "nombre": movimiento["nombre"],
                 })
             self.activo = None
-            if self.esta_resuelto():
-                print("Cubo resuelto.")
-
-    def dibujar(self):
-        for cubito in self.cubitos:
-            glPushMatrix()
-            if self.activo is not None:
-                eje = self.activo["eje"]
-                indice = "xyz".index(eje)
-                if cubito.posicion[indice] == self.activo["capa"]:
-                    angulo = 90.0 * self.activo["vueltas"] * min(
-                        1.0, self.activo["tiempo"] / self.activo["duracion"]
-                    )
-                    vector = {"x": (1,0,0), "y": (0,1,0), "z": (0,0,1)}[eje]
-                    glRotatef(angulo, *vector)
-            x, y, z = cubito.posicion
-            glTranslatef(x * SEPARACION, y * SEPARACION, z * SEPARACION)
-            cubito.dibujar()
-            glPopMatrix()
             actualizar_matrices(self.raiz)
             # Detección automática del cubo resuelto: se mira al acabar cada giro
             # (el aviso sale por consola).
