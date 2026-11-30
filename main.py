@@ -9,7 +9,7 @@ from collections import deque
 import math
 import pygame
 from pygame.locals import DOUBLEBUF, OPENGL, QUIT, KEYDOWN, K_ESCAPE
-from pygame.locals import K_w, K_a, K_s, K_d, K_u, K_j, K_m, K_i, K_o, K_p
+from pygame.locals import K_w, K_a, K_s, K_d
 from pygame.locals import K_UP, K_DOWN, K_LEFT, K_RIGHT, K_q, K_e, K_BACKSPACE, K_SPACE, K_1, K_2, K_3
 from pygame.locals import KMOD_SHIFT
 from OpenGL.GL import *
