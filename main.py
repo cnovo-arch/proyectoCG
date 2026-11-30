@@ -24,6 +24,20 @@ from usuario import procesar_eventos_raton
 from cubo_rubik import CuboRubik, TECLAS_GIRO
 from luces import configurar_luces, posicionar_luces
 
+# Configuración de luces de cada modo (teclas 1 y 2). Cada luz tiene su posición
+# y su color difuso. La posición va como (x, y, z, w): w = 1.0 la hace puntual,
+# en ese punto; con w = 0.0 sería direccional.
+CONFIG_LUCES = {
+    1: {
+        "principal": {"posicion": (-4.5, 6.0, 6.0, 1.0), "difuso": (0.95, 0.92, 0.86, 1.0)},
+        "relleno": {"posicion": (5.0, 2.0, -4.0, 1.0), "difuso": (0.32, 0.42, 0.62, 1.0)},
+    },
+    2: {
+        "principal": {"posicion": (6.0, 3.0, 2.0, 1.0), "difuso": (0.78, 0.82, 0.92, 1.0)},
+        "relleno": {"posicion": (-5.0, -3.0, -4.0, 1.0), "difuso": (0.65, 0.30, 0.18, 1.0)},
+    },
+}
+
 
 class AnimadorCamara:
     """Secuencia de transiciones suaves para la cámara orbital.
@@ -301,7 +315,7 @@ def renderizar(camara, cubo, modo_luces):
 
     # Las luces van después de la cámara: OpenGL transforma su posición con la
     # matriz actual, así que se quedan quietas en la escena aunque movamos la cámara.
-    posicionar_luces(modo_luces)
+    posicionar_luces(CONFIG_LUCES[modo_luces])
 
     # Ejes sin iluminación; no alteran el sombreado de los cubitos.
     # X en rojo, Y en verde y Z en azul, de -4 a 4.
