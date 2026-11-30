@@ -8,9 +8,9 @@ adaptados del concepto de pivote de S12.
 from collections import deque
 import math
 import pygame
-from pygame.locals import DOUBLEBUF, OPENGL, QUIT, KEYDOWN, K_ESCAPE, K_1, K_2, K_3
+from pygame.locals import DOUBLEBUF, OPENGL, QUIT, KEYDOWN, K_ESCAPE
 from pygame.locals import K_w, K_a, K_s, K_d, K_u, K_j, K_m, K_i, K_o, K_p
-from pygame.locals import K_UP, K_DOWN, K_LEFT, K_RIGHT, K_q, K_e, K_BACKSPACE, K_SPACE, K_F1, K_F2, K_F3
+from pygame.locals import K_UP, K_DOWN, K_LEFT, K_RIGHT, K_q, K_e, K_BACKSPACE, K_SPACE, K_1, K_2, K_3
 from pygame.locals import KMOD_SHIFT
 from OpenGL.GL import *
 from OpenGL.GLU import gluPerspective, gluLookAt
@@ -23,22 +23,6 @@ from configuracion import (
 from usuario import procesar_eventos_raton
 from cubo_rubik import CuboRubik, TECLAS_GIRO
 from luces import configurar_luces, posicionar_luces
-
-
-# Configuración de luces de cada modo (teclas 1 y 2). Cada luz tiene su posición
-# y su color difuso. La posición va como (x, y, z, w): w = 1.0 la hace puntual,
-# en ese punto; con w = 0.0 sería direccional. Los ejes son los del mundo: x hacia
-# la cara roja (R), y hacia la blanca (U), z hacia la verde (F).
-CONFIG_LUCES = {
-    1: {  # tecla 1: luz principal arriba a la izquierda y relleno atrás a la derecha
-        "principal": {"posicion": (-4.5, 6.0, 6.0, 1.0), "difuso": (0.95, 0.92, 0.86, 1.0)},
-        "relleno": {"posicion": (5.0, 2.0, -4.0, 1.0), "difuso": (0.32, 0.42, 0.62, 1.0)},
-    },
-    2: {  # tecla 2: luz principal a la derecha y relleno abajo y detrás, más frío y naranja
-        "principal": {"posicion": (6.0, 3.0, 2.0, 1.0), "difuso": (0.78, 0.82, 0.92, 1.0)},
-        "relleno": {"posicion": (-5.0, -3.0, -4.0, 1.0), "difuso": (0.65, 0.30, 0.18, 1.0)},
-    },
-}
 
 
 class AnimadorCamara:
@@ -317,8 +301,7 @@ def renderizar(camara, cubo, modo_luces):
 
     # Las luces van después de la cámara: OpenGL transforma su posición con la
     # matriz actual, así que se quedan quietas en la escena aunque movamos la cámara.
-    # Se usan las posiciones y colores de CONFIG_LUCES para el modo elegido.
-    posicionar_luces(CONFIG_LUCES[modo_luces])
+    posicionar_luces(modo_luces)
 
     # Ejes sin iluminación; no alteran el sombreado de los cubitos.
     # X en rojo, Y en verde y Z en azul, de -4 a 4.
