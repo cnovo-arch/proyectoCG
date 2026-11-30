@@ -2,13 +2,8 @@
 """Simulador interactivo de cubo de Rubik 3x3x3 con Pygame y OpenGL.
 
 Framework basado en S09 (Camara, usuario, configuracion, utilidades),
-<<<<<<< HEAD
 iluminación fija de OpenGL inspirada en S10 y giros articulados por capa
 adaptados del concepto de pivote de S12.
-=======
-iluminación fija de OpenGL inspirada en S10, VBOs de S11 y jerarquía
-explícita de articulaciones padre-hijo con cinemática directa de S12.
->>>>>>> features/creacionPropiaArticulaciones
 """
 from collections import deque
 import math
@@ -28,6 +23,22 @@ from configuracion import (
 from usuario import procesar_eventos_raton
 from cubo_rubik import CuboRubik, TECLAS_GIRO
 from luces import configurar_luces, posicionar_luces
+
+
+# Configuración de luces de cada modo (teclas 1 y 2). Cada luz tiene su posición
+# y su color difuso. La posición va como (x, y, z, w): w = 1.0 la hace puntual,
+# en ese punto; con w = 0.0 sería direccional. Los ejes son los del mundo: x hacia
+# la cara roja (R), y hacia la blanca (U), z hacia la verde (F).
+CONFIG_LUCES = {
+    1: {  # tecla 1: luz principal arriba a la izquierda y relleno atrás a la derecha
+        "principal": {"posicion": (-4.5, 6.0, 6.0, 1.0), "difuso": (0.95, 0.92, 0.86, 1.0)},
+        "relleno": {"posicion": (5.0, 2.0, -4.0, 1.0), "difuso": (0.32, 0.42, 0.62, 1.0)},
+    },
+    2: {  # tecla 2: luz principal a la derecha y relleno abajo y detrás, más frío y naranja
+        "principal": {"posicion": (6.0, 3.0, 2.0, 1.0), "difuso": (0.78, 0.82, 0.92, 1.0)},
+        "relleno": {"posicion": (-5.0, -3.0, -4.0, 1.0), "difuso": (0.65, 0.30, 0.18, 1.0)},
+    },
+}
 
 
 class AnimadorCamara:
@@ -306,7 +317,8 @@ def renderizar(camara, cubo, modo_luces):
 
     # Las luces van después de la cámara: OpenGL transforma su posición con la
     # matriz actual, así que se quedan quietas en la escena aunque movamos la cámara.
-    posicionar_luces(modo_luces)
+    # Se usan las posiciones y colores de CONFIG_LUCES para el modo elegido.
+    posicionar_luces(CONFIG_LUCES[modo_luces])
 
     # Ejes sin iluminación; no alteran el sombreado de los cubitos.
     # X en rojo, Y en verde y Z en azul, de -4 a 4.
@@ -345,8 +357,8 @@ CONTROLES DEL SIMULADOR
   Shift + U/J/M/I/O/P          : el mismo giro en sentido contrario
   Espacio                      : mezclar (20 giros aleatorios)
   Retroceso                    : resolver invirtiendo el historial
-  F1 / F2  (o 1 / 2)           : cambiar configuración de luces
-  F3       (o 3)               : mostrar si el cubo está resuelto
+  1 / 2                      : cambiar configuración de luces
+  3                           : mostrar si el cubo está resuelto
   Q / E                        : zoom alejar / acercar
   Flechas                      : orbitar la cámara manualmente
   Esc                          : salir
@@ -407,15 +419,13 @@ def main():
                     cubo.mezclar(20)
                 elif evento.key == K_BACKSPACE:
                     cubo.resolver_historial()
-                # 1, 2 y 3 hacen lo mismo que F1, F2 y F3, para los teclados en los
-                # que las teclas F controlan el volumen y no le llegan al programa.
-                elif evento.key in (K_F1, K_1):
+                elif evento.key == K_1:
                     modo_luces = 1
                     print("Iluminación 1: luz principal + relleno suave.")
-                elif evento.key in (K_F2, K_2):
+                elif evento.key == K_2:
                     modo_luces = 2
                     print("Iluminación 2: luz lateral más contrastada.")
-                elif evento.key in (K_F3, K_3):
+                elif evento.key == K_3:
                     print("Cubo resuelto." if cubo.esta_resuelto() else "El cubo todavía está mezclado.")
                 # Con Shift pulsado, evento.mod & KMOD_SHIFT no es 0 y el giro va al revés.
                 # U/J/M/I/O/P se pasan con los ejes de la cara principal, para que

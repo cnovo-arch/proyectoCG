@@ -41,21 +41,16 @@ def configurar_luces():
     glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 28.0)
 
 
-def posicionar_luces(modo=1):
-    """Actualiza las posiciones y el balance de las luces en cada fotograma.
+def posicionar_luces(config):
+    """Coloca las dos luces con la posición y el color difuso de `config`.
 
-    Tiene que ir después de gluLookAt (está en renderizar(), main.py) para que
-    las luces queden fijas en la escena. Con modo = 1 (F1) se usa la combinación
-    normal; con cualquier otro valor (F2) la luz principal se vuelve más fría y
-    el relleno pasa a naranja.
+    config es uno de los modos de CONFIG_LUCES (main.py): un diccionario con
+    "principal" y "relleno", cada uno con "posicion" y "difuso". Tiene que ir
+    después de gluLookAt (está en renderizar(), main.py) para que las luces
+    queden fijas en la escena, y así cambiarlas en cada fotograma no afecta
+    a la cámara.
     """
-    # La principal está delante, arriba y a la izquierda; el relleno, detrás y a
-    # la derecha. El 1.0 final las hace puntuales (con 0.0 serían direccionales).
-    glLightfv(GL_LIGHT0, GL_POSITION, (-4.5, 6.0, 6.0, 1.0))
-    glLightfv(GL_LIGHT1, GL_POSITION, (5.0, 2.0, -4.0, 1.0))
-    if modo == 1:
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, (0.95, 0.92, 0.86, 1.0))
-        glLightfv(GL_LIGHT1, GL_DIFFUSE, (0.32, 0.42, 0.62, 1.0))
-    else:
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, (0.78, 0.82, 0.92, 1.0))
-        glLightfv(GL_LIGHT1, GL_DIFFUSE, (0.65, 0.30, 0.18, 1.0))
+    glLightfv(GL_LIGHT0, GL_POSITION, config["principal"]["posicion"])
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, config["principal"]["difuso"])
+    glLightfv(GL_LIGHT1, GL_POSITION, config["relleno"]["posicion"])
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, config["relleno"]["difuso"])
